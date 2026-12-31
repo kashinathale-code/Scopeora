@@ -1,0 +1,1 @@
+"""Scopeora backend application package."""
