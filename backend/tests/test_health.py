@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
 from app.api.v1 import get_gemini_adapter
-from app.core.config import Settings
-from app.main import app
+from app.core.config import Settings, get_settings
+from app.main import app, create_app
 from app.services.gemini_adapter import GeminiProviderAdapter
 
 client = TestClient(app)
@@ -21,16 +21,23 @@ def test_health_endpoint_returns_ok() -> None:
     assert data["engines"]["brief_engine"] == "active"
 
 
-def test_cors_allows_local_vite_frontend() -> None:
-    response = client.options(
-        "/health",
-        headers={
-            "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "GET",
-        },
-    )
-    assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+def test_cors_allows_local_vite_frontend(monkeypatch) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    get_settings.cache_clear()
+    try:
+        local_client = TestClient(create_app())
+        response = local_client.options(
+            "/health",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    finally:
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        get_settings.cache_clear()
 
 
 def test_v1_endpoints_are_registered_and_honest() -> None:
